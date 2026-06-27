@@ -1,0 +1,117 @@
+// Prisma schema for QueryMind AI Metadata
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id          String               @id @default(uuid())
+  email       String               @unique
+  password    String
+  name        String?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  connections DatabaseConnection[]
+  sessions    ChatSession[]
+  savedQueries SavedQuery[]
+  history      QueryHistory[]
+  dashboards   Dashboard[]
+}
+
+model DatabaseConnection {
+  id           String          @id @default(uuid())
+  userId       String
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nickname     String
+  type         String          // "postgres" or "mysql"
+  host         String
+  port         Int
+  database     String
+  username     String
+  password     String          // Encrypted AES
+  ssl          Boolean         @default(false)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  snapshots    SchemaSnapshot[]
+  sessions     ChatSession[]
+  savedQueries SavedQuery[]
+  history      QueryHistory[]
+}
+
+model SchemaSnapshot {
+  id           String             @id @default(uuid())
+  connectionId String
+  connection   DatabaseConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  schemaJson   String             // Serialized JSON of tables, columns, constraints, etc.
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+}
+
+model ChatSession {
+  id           String              @id @default(uuid())
+  userId       String
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  connectionId String?             // Can be null if using sandbox
+  connection   DatabaseConnection? @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  title        String
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  messages     ChatMessage[]
+}
+
+model ChatMessage {
+  id         String      @id @default(uuid())
+  sessionId  String
+  session    ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role       String      // "user" or "assistant"
+  content    String      // The user prompt or AI explanation text
+  sqlJson    String?     // Optional structured JSON returned by AI (sql, chart, insights, etc.)
+  createdAt  DateTime    @default(now())
+}
+
+model SavedQuery {
+  id           String              @id @default(uuid())
+  userId       String
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  connectionId String?             // Null for sandbox
+  connection   DatabaseConnection? @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  name         String
+  sql          String
+  description  String?
+  folder       String?             // Folder grouping
+  tags         String?             // Comma-separated or JSON array of strings
+  isFavorite   Boolean             @default(false)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+}
+
+model QueryHistory {
+  id           String              @id @default(uuid())
+  userId       String
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  connectionId String?             // Null for sandbox
+  connection   DatabaseConnection? @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  prompt       String?
+  sql          String
+  executionTime Float              // In milliseconds
+  resultCount  Int
+  dbType       String              // "postgres", "mysql", or "sandbox"
+  chartType    String?             // e.g. "bar", "line", "table"
+  timestamp    DateTime            @default(now())
+}
+
+model Dashboard {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  layoutJson  String   // JSON containing widgets array, sizes, positions, SQL and charts
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
