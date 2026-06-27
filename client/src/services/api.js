@@ -1,4 +1,4 @@
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
+const API_BASE = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
 
 class ApiClient {
   static getHeaders() {
@@ -25,17 +25,43 @@ class ApiClient {
       config.body = JSON.stringify(config.body);
     }
 
+    // Temporary logs for request details
+    console.log(`[API Request] Method: ${config.method || 'GET'} | URL: ${url}`);
+    if (config.body) {
+      console.log(`[API Request Body]`, config.body);
+    }
+
     try {
       const response = await fetch(url, config);
-      const data = await response.json();
       
-      if (!response.ok) {
-        throw new Error(data.error || `HTTP error! status: ${response.status}`);
+      // Temporary logs for response metadata
+      console.log(`[API Response Status] Code: ${response.status} ${response.statusText} | URL: ${url}`);
+      
+      const responseHeaders = {};
+      response.headers.forEach((val, key) => {
+        responseHeaders[key] = val;
+      });
+      console.log(`[API Response Headers]`, responseHeaders);
+
+      const contentType = response.headers.get('content-type');
+      if (contentType && contentType.includes('application/json')) {
+        const data = await response.json();
+        console.log(`[API Response Body (JSON)]`, data);
+        
+        if (!response.ok) {
+          throw new Error(data.error || `HTTP error! status: ${response.status}`);
+        }
+        
+        return data;
+      } else {
+        const text = await response.text();
+        console.log(`[API Response Body (Raw)]`, text);
+        
+        const snippet = text ? (text.length > 150 ? text.substring(0, 150) + '...' : text) : 'Empty response';
+        throw new Error(`Expected JSON response, but received Content-Type "${contentType || 'unknown'}" (HTTP ${response.status}). Response snippet: ${snippet}`);
       }
-      
-      return data;
     } catch (error) {
-      console.error(`API Request failed on ${endpoint}:`, error);
+      console.error(`[API Request Error] on ${endpoint}:`, error);
       throw error;
     }
   }
