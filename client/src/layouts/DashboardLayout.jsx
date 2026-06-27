@@ -20,7 +20,7 @@ export default function DashboardLayout() {
   
   // Navigation State
   const [activeTab, setActiveTab] = useState('chat'); // home, chat, workspace, databases, schema, history, saved, dashboards, settings
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(window.innerWidth >= 768);
 
   // Global Connection State
   const [connections, setConnections] = useState([]);
@@ -61,6 +61,19 @@ export default function DashboardLayout() {
     fetchSchema('sandbox');
   }, []);
 
+  useEffect(() => {
+    let wasMobile = window.innerWidth < 768;
+    const handleResize = () => {
+      const isMobile = window.innerWidth < 768;
+      if (isMobile !== wasMobile) {
+        setSidebarOpen(!isMobile);
+        wasMobile = isMobile;
+      }
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
   const handleConnectionChange = (connId) => {
     setActiveConnectionId(connId);
     fetchSchema(connId);
@@ -77,11 +90,21 @@ export default function DashboardLayout() {
       <div className="absolute top-[-20%] right-[-10%] w-[40vw] h-[40vw] bg-primary/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-[-10%] left-[-10%] w-[35vw] h-[35vw] bg-accent/5 rounded-full blur-[100px] pointer-events-none" />
 
+      {/* Mobile Sidebar Overlay Backdrop */}
+      {sidebarOpen && (
+        <div 
+          className="fixed inset-0 bg-black/50 z-20 md:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
       {/* Sidebar Navigation */}
       <div 
-        className={`${
-          sidebarOpen ? 'w-64' : 'w-20'
-        } shrink-0 bg-card border-r border-white/5 flex flex-col justify-between transition-all duration-300 z-20`}
+        className={`fixed inset-y-0 left-0 md:relative md:translate-x-0 z-30 flex flex-col justify-between bg-card border-r border-white/5 transition-all duration-300 shrink-0 ${
+          sidebarOpen 
+            ? 'w-64 translate-x-0' 
+            : 'w-20 -translate-x-full md:translate-x-0'
+        }`}
       >
         <div className="flex flex-col overflow-y-auto overflow-x-hidden flex-grow">
           {/* Logo area */}
@@ -132,7 +155,12 @@ export default function DashboardLayout() {
               return (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    if (window.innerWidth < 768) {
+                      setSidebarOpen(false);
+                    }
+                  }}
                   className={`w-full h-10 rounded-xl flex items-center gap-3 px-3.5 text-xs font-semibold tracking-wide transition-all ${
                     isActive 
                       ? 'bg-primary/10 border border-primary/20 text-primary-light shadow-[0_0_15px_rgba(124,58,237,0.08)]' 
@@ -174,7 +202,7 @@ export default function DashboardLayout() {
       <div className="flex-1 flex flex-col overflow-hidden bg-background relative z-10">
         
         {/* Workspace Header */}
-        <header className="h-16 border-b border-white/5 bg-card/10 backdrop-blur-md px-6 flex items-center justify-between">
+        <header className="h-16 border-b border-white/5 bg-card/10 backdrop-blur-md px-4 md:px-6 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button 
               onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -190,13 +218,13 @@ export default function DashboardLayout() {
           <div className="flex items-center gap-3">
             <div className="text-xs text-textMuted font-mono flex items-center gap-1.5 bg-card/60 border border-white/5 px-3 py-1.5 rounded-xl">
               <span className={`h-1.5 w-1.5 rounded-full ${schemaLoading ? 'bg-warning animate-pulse' : 'bg-success'}`} />
-              <span>{activeConnNickname}</span>
+              <span className="truncate max-w-[120px]">{activeConnNickname}</span>
             </div>
           </div>
         </header>
 
         {/* Dynamic Panels Routing */}
-        <div className="flex-1 overflow-y-auto p-6 relative">
+        <div className="flex-1 overflow-y-auto p-4 md:p-6 relative">
           {activeTab === 'home' && <HomeOverview activeSchema={activeSchema} setTab={setActiveTab} />}
           {activeTab === 'chat' && <AICopilotChat connectionId={activeConnectionId} schema={activeSchema} />}
           {activeTab === 'workspace' && <SQLWorkspace connectionId={activeConnectionId} schema={activeSchema} />}
