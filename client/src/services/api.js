@@ -4,8 +4,11 @@ import axios from 'axios';
 console.log("MODE:", import.meta.env.MODE);
 console.log("API URL:", import.meta.env.VITE_API_URL);
 
-// Base API URL configuration - strictly fallback to local for dev if not configured.
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+// Base API URL configuration - strictly fallback to Render production backend if in production mode
+const API_URL = import.meta.env.VITE_API_URL || 
+                (import.meta.env.MODE === 'production' 
+                  ? 'https://querymindai-server.onrender.com/api' 
+                  : 'http://localhost:5000/api');
 
 // Create a centralized axios instance
 export const api = axios.create({
