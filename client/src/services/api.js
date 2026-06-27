@@ -1,91 +1,99 @@
-const API_BASE = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
+import axios from 'axios';
 
-class ApiClient {
-  static getHeaders() {
-    const token = localStorage.getItem('qm_token');
-    return {
-      'Content-Type': 'application/json',
-      ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-    };
+// Vite environment variables loading. Mode check.
+console.log("MODE:", import.meta.env.MODE);
+console.log("API URL:", import.meta.env.VITE_API_URL);
+
+// Base API URL configuration - strictly fallback to local for dev if not configured.
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+
+// Create a centralized axios instance
+export const api = axios.create({
+  baseURL: API_URL,
+  headers: {
+    'Content-Type': 'application/json'
+  }
+});
+
+console.log("Axios Base URL:", api.defaults.baseURL);
+
+// Request interceptor for token attachment and logging
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('qm_token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
   }
 
-  static async request(endpoint, options = {}) {
-    const url = `${API_BASE}${endpoint}`;
-    const headers = this.getHeaders();
-    
-    const config = {
-      ...options,
-      headers: {
-        ...headers,
-        ...options.headers
-      }
-    };
+  // Debug log final request URL and method (Phase 7)
+  const fullUrl = `${config.baseURL || ''}${config.url}`;
+  console.log(`[API Request] ${config.method.toUpperCase()} ${fullUrl}`);
+  if (config.data) {
+    console.log(`[API Request Body]`, config.data);
+  }
+  return config;
+}, (error) => {
+  console.error('[API Request Error]', error);
+  return Promise.reject(error);
+});
 
-    if (config.body && typeof config.body === 'object') {
-      config.body = JSON.stringify(config.body);
+// Response interceptor for logging
+api.interceptors.response.use((response) => {
+  console.log(`[API Response Status] Code: ${response.status} ${response.statusText} | URL: ${response.config.url}`);
+  console.log(`[API Response Headers]`, response.headers);
+  console.log(`[API Response Body]`, response.data);
+  return response;
+}, (error) => {
+  // If request failed
+  if (error.response) {
+    console.log(`[API Response Status] Code: ${error.response.status} | URL: ${error.config?.url}`);
+    console.log(`[API Response Headers]`, error.response.headers);
+    console.log(`[API Response Body]`, error.response.data);
+
+    // Secure HTML error page detection to avoid breaking JSON outputs
+    const contentType = error.response.headers['content-type'] || '';
+    if (contentType && !contentType.includes('application/json')) {
+      const text = typeof error.response.data === 'string' ? error.response.data : JSON.stringify(error.response.data);
+      const snippet = text ? (text.length > 150 ? text.substring(0, 150) + '...' : text) : 'Empty response';
+      // Reject with a detailed descriptive Error
+      return Promise.reject(new Error(`Expected JSON response, but received Content-Type "${contentType}" (HTTP ${error.response.status}). Response snippet: ${snippet}`));
     }
+  } else {
+    console.error('[API Network Error]', error);
+  }
+  return Promise.reject(error);
+});
 
-    // Temporary logs for request details
-    console.log(`[API Request] Method: ${config.method || 'GET'} | URL: ${url}`);
-    if (config.body) {
-      console.log(`[API Request Body]`, config.body);
-    }
-
+// Compatibility layer for existing codebase usage
+class ApiClient {
+  static async request(method, endpoint, data = null, config = {}) {
     try {
-      const response = await fetch(url, config);
-      
-      // Temporary logs for response metadata
-      console.log(`[API Response Status] Code: ${response.status} ${response.statusText} | URL: ${url}`);
-      
-      const responseHeaders = {};
-      response.headers.forEach((val, key) => {
-        responseHeaders[key] = val;
+      const response = await api({
+        method,
+        url: endpoint,
+        data,
+        ...config
       });
-      console.log(`[API Response Headers]`, responseHeaders);
-
-      const contentType = response.headers.get('content-type');
-      if (contentType && contentType.includes('application/json')) {
-        const data = await response.json();
-        console.log(`[API Response Body (JSON)]`, data);
-        
-        if (!response.ok) {
-          throw new Error(data.error || `HTTP error! status: ${response.status}`);
-        }
-        
-        return data;
-      } else {
-        const text = await response.text();
-        console.log(`[API Response Body (Raw)]`, text);
-        
-        const snippet = text ? (text.length > 150 ? text.substring(0, 150) + '...' : text) : 'Empty response';
-        throw new Error(`Expected JSON response, but received Content-Type "${contentType || 'unknown'}" (HTTP ${response.status}). Response snippet: ${snippet}`);
-      }
+      return response.data;
     } catch (error) {
-      console.error(`[API Request Error] on ${endpoint}:`, error);
-      throw error;
+      // Re-throw errors handled in the interceptor or wrap appropriately
+      throw new Error(error.response?.data?.error || error.message || 'API request failed.');
     }
   }
 
   static get(endpoint) {
-    return this.request(endpoint, { method: 'GET' });
+    return this.request('GET', endpoint);
   }
 
   static post(endpoint, body) {
-    return this.request(endpoint, {
-      method: 'POST',
-      body
-    });
+    return this.request('POST', endpoint, body);
   }
 
   static put(endpoint, body) {
-    return this.request(endpoint, {
-      method: 'PUT',
-      body
-    });
+    return this.request('PUT', endpoint, body);
   }
 
   static delete(endpoint) {
-    return this.request(endpoint, { method: 'DELETE' });
+    return this.request('DELETE', endpoint);
   }
 }
 
